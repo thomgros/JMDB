@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#F4D46A"/>
+  <text x="256" y="318" text-anchor="middle" font-family="Anton, Impact, 'Arial Narrow', sans-serif" font-size="190" fill="#6E1734" letter-spacing="4">JMDB</text>
+  <path d="M398 118c-7-12-25-12-31 1-6-13-24-13-31-1-7 13 6 28 31 44 25-16 38-31 31-44z" fill="#FF2E93"/>
+</svg>
