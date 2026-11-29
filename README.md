@@ -18,11 +18,20 @@ C'est une application web (PWA) qu'on installe sur l'iPhone depuis Safari.
 
 Toutes les données restent **sur l'iPhone de Julia** (aucun compte, aucun serveur).
 
+## Mot de passe
+
+- Au premier lancement, Julia choisit **son propre mot de passe**.
+- L'app se verrouille à chaque ouverture, et après 1 minute en arrière-plan.
+- Le mot de passe n'est jamais stocké en clair : seule une empreinte (PBKDF2-SHA256) est gardée sur le téléphone.
+  Il n'est inclus ni dans les sauvegardes ni dans le code.
+- Il peut être changé dans **Moi → Réglages**.
+- Oublié ? Il n'y a pas de récupération possible : il faut tout effacer, puis restaurer une sauvegarde.
+
 ## Mise en ligne (GitHub Pages)
 
 1. Dépôt GitHub → **Settings → Pages**
 2. *Source* : **Deploy from a branch**, branche `main`, dossier `/ (root)` → **Save**
-3. Après une minute, l'app est disponible sur `https://<compte>.github.io/<depot>/`
+3. Après une minute, l'app est disponible sur `https://thomgros.github.io/JMDB/`
 
 ## Installation sur l'iPhone de Julia
 
@@ -37,7 +46,7 @@ Toutes les données restent **sur l'iPhone de Julia** (aucun compte, aucun serve
 ### Le lien magique
 
 ```
-https://<compte>.github.io/<depot>/#/setup?key=CLE_TMDB&name=Julia
+https://thomgros.github.io/JMDB/#/setup?key=CLE_TMDB&name=Julia
 ```
 
 La clé TMDB n'est **jamais** écrite dans le code (le dépôt est public) : elle est stockée uniquement sur le téléphone.
@@ -56,6 +65,7 @@ css/style.css         style aux couleurs de Julia
 js/app.js             écrans et navigation
 js/store.js           données (localStorage)
 js/tmdb.js            accès à TMDB
+js/lock.js            mot de passe / verrouillage
 js/ui.js              composants (étoiles, affiches, feuilles…)
 sw.js                 mode hors ligne
 manifest.webmanifest  installation sur l'écran d'accueil

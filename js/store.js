@@ -9,7 +9,7 @@ function fresh() {
     entries: [],    // journal : [{id, filmId, date, rating, liked, rewatch, review, spoiler, tags, createdAt}]
     lists: [],      // listes : [{id, name, description, ranked, items:[filmId], createdAt, updatedAt}]
     favorites: [],  // 4 films favoris max
-    settings: { name: 'Julia', tmdbKey: '', lastBackup: null },
+    settings: { name: 'Julia', tmdbKey: '', lastBackup: null, lock: null },
   };
 }
 
@@ -169,7 +169,9 @@ export const store = {
   },
 
   exportJSON() {
-    return JSON.stringify({ ...data, exportedAt: new Date().toISOString() }, null, 2);
+    // le mot de passe et la clé ne partent jamais dans la sauvegarde
+    const { lock, tmdbKey, ...settings } = data.settings;
+    return JSON.stringify({ ...data, settings, exportedAt: new Date().toISOString() }, null, 2);
   },
 
   importJSON(text) {
@@ -177,18 +179,20 @@ export const store = {
     if (!d || typeof d !== 'object' || !d.films || !Array.isArray(d.entries)) {
       throw new Error('Fichier non reconnu');
     }
-    const keepKey = data.settings.tmdbKey;
+    const { tmdbKey: keepKey, lock: keepLock } = data.settings;
     const base = fresh();
     data = { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) } };
     if (!data.settings.tmdbKey) data.settings.tmdbKey = keepKey;
+    data.settings.lock = keepLock || null; // on garde toujours le mot de passe actuel
     delete data.exportedAt;
     this.save();
   },
 
   reset() {
-    const keepKey = data.settings.tmdbKey;
+    const { tmdbKey, lock } = data.settings;
     data = fresh();
-    data.settings.tmdbKey = keepKey;
+    data.settings.tmdbKey = tmdbKey;
+    data.settings.lock = lock || null;
     this.save();
   },
 };

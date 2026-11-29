@@ -435,3 +435,22 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--neon); }
 .card { background: #fff; border-radius: 18px; padding: 16px; box-shadow: var(--shadow); }
 .about { text-align: center; }
 .loading { text-align: center; color: var(--muted); padding: 60px 0; }
+
+/* ---------- Verrou ---------- */
+body.locked > :not(#lock):not(#toast) { visibility: hidden; }
+body.blur #view, body.blur #sheet-root { filter: blur(24px); }
+#lock {
+  position: fixed; inset: 0; z-index: 100; overflow-y: auto;
+  background: linear-gradient(160deg, var(--pink) 0%, var(--cream) 45%, var(--blue) 100%);
+  display: flex; align-items: center; justify-content: center;
+  padding: calc(var(--safe-top) + 24px) 20px calc(var(--safe-bottom) + 24px);
+}
+.lock-box { width: 100%; max-width: 380px; text-align: center; }
+.lock-box .logo-badge.big { font-size: 56px; margin-bottom: 18px; }
+.lock-box h1 { margin-bottom: 8px; }
+.lock-box form, .lock-box label { text-align: left; }
+.lock-box > p { margin: 8px 0 14px; }
+.pw-wrap { position: relative; display: block; }
+.pw-wrap input { padding-right: 46px !important; }
+.pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-40%); background: none; border: 0; color: var(--muted); padding: 6px; display: flex; cursor: pointer; }
+.lk-err { color: #C0264E; font-weight: 650; font-size: 14px; min-height: 20px; margin: 4px 0; }

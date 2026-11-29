@@ -1,6 +1,7 @@
 // JMDB — Julia Movie Data Base
 import { store, byDateDesc } from './store.js';
 import * as tmdb from './tmdb.js';
+import { requireUnlock, isUnlocked, watchBackground, changePassword } from './lock.js';
 import {
   esc, icon, stars, starInput, ratingFromClick, poster, posterImg, posterRow, posterGrid, collage,
   toast, openSheet, closeSheet, confirmSheet, localISO, fmtDate, fmtRuntime, MONTHS, MONTHS_SHORT,
@@ -39,6 +40,7 @@ const routes = [
 ];
 
 function router() {
+  if (!isUnlocked()) return;
   const h = decodeURI(location.hash.slice(1)) || '/home';
   const [path, qs] = h.split('?');
   const params = new URLSearchParams(qs || '');
@@ -824,6 +826,13 @@ function settingsPage() {
       <button class="btn primary block" data-act="save-settings">Enregistrer</button>
     </section>
     <section class="card">
+      <h2>Mot de passe</h2>
+      <p class="small muted">JMDB se verrouille à chaque ouverture et après 1 minute en arrière-plan.</p>
+      <label>Mot de passe actuel<input id="s-pw-old" type="password" autocomplete="current-password"></label>
+      <label>Nouveau mot de passe<input id="s-pw-new" type="password" autocomplete="new-password"></label>
+      <button class="btn ghost block" data-act="change-password">Changer mon mot de passe</button>
+    </section>
+    <section class="card">
       <h2>Sauvegarde</h2>
       <p class="small muted">Tes films sont enregistrés uniquement sur cet iPhone. Fais une sauvegarde de temps en temps (dans Fichiers ou iCloud Drive).
       ${s.lastBackup ? `<br>Dernière sauvegarde : ${fmtDate(localISO(new Date(s.lastBackup)))}` : ''}</p>
@@ -969,6 +978,15 @@ document.addEventListener('click', async (ev) => {
       store.toggleFavorite({ id: el.dataset.film });
       return profile();
     case 'save-settings': return saveSettings();
+    case 'change-password': {
+      const oldPw = document.getElementById('s-pw-old'), newPw = document.getElementById('s-pw-new');
+      try {
+        await changePassword(oldPw.value, newPw.value);
+        oldPw.value = newPw.value = '';
+        toast('Mot de passe changé 🔒');
+      } catch (e) { toast(e.message); }
+      return;
+    }
     case 'export': return exportData();
     case 'reset':
       if (await confirmSheet('Effacer TOUS les films, le journal et les listes ? C’est définitif.', 'Tout effacer')) {
@@ -985,7 +1003,8 @@ document.addEventListener('click', async (ev) => {
 // ============================================================
 // Démarrage
 // ============================================================
-router();
+requireUnlock().then(router);
+watchBackground(router);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
