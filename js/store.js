@@ -170,7 +170,7 @@ export const store = {
 
   exportJSON() {
     // le mot de passe et la clé ne partent jamais dans la sauvegarde
-    const { lock, tmdbKey, ...settings } = data.settings;
+    const { lock, tmdbKey, bio, bioAsked, lockDelay, ...settings } = data.settings;
     return JSON.stringify({ ...data, settings, exportedAt: new Date().toISOString() }, null, 2);
   },
 
@@ -179,20 +179,20 @@ export const store = {
     if (!d || typeof d !== 'object' || !d.films || !Array.isArray(d.entries)) {
       throw new Error('Fichier non reconnu');
     }
-    const { tmdbKey: keepKey, lock: keepLock } = data.settings;
+    const { tmdbKey: keepKey, lock: keepLock, bio: keepBio, bioAsked, lockDelay } = data.settings;
     const base = fresh();
     data = { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) } };
     if (!data.settings.tmdbKey) data.settings.tmdbKey = keepKey;
     data.settings.lock = keepLock || null; // on garde toujours le mot de passe actuel
+    Object.assign(data.settings, { bio: keepBio || null, bioAsked: !!bioAsked, lockDelay });
     delete data.exportedAt;
     this.save();
   },
 
   reset() {
-    const { tmdbKey, lock } = data.settings;
+    const { tmdbKey, lock, bio, bioAsked, lockDelay } = data.settings;
     data = fresh();
-    data.settings.tmdbKey = tmdbKey;
-    data.settings.lock = lock || null;
+    Object.assign(data.settings, { tmdbKey, lock: lock || null, bio: bio || null, bioAsked: !!bioAsked, lockDelay });
     this.save();
   },
 };

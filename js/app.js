@@ -1,7 +1,7 @@
 // JMDB — Julia Movie Data Base
 import { store, byDateDesc } from './store.js';
 import * as tmdb from './tmdb.js';
-import { requireUnlock, isUnlocked, watchBackground, changePassword } from './lock.js';
+import { requireUnlock, isUnlocked, watchBackground, changePassword, biometricAvailable, biometricEnabled, enableBiometric, disableBiometric, LOCK_DELAYS } from './lock.js';
 import {
   esc, icon, stars, starInput, ratingFromClick, poster, posterImg, posterRow, posterGrid, collage,
   toast, openSheet, closeSheet, confirmSheet, localISO, fmtDate, fmtRuntime, MONTHS, MONTHS_SHORT,
@@ -36,6 +36,8 @@ const routes = [
   [/^\/reviews$/, reviewsPage],
   [/^\/stats$/, statsPage],
   [/^\/settings$/, settingsPage],
+  [/^\/person\/(.+)$/, personPage],
+  [/^\/duel$/, duelPage, 'duel'],
   [/^\/setup$/, setupPage],
 ];
 
@@ -171,7 +173,7 @@ function search(_, params) {
   const addTo = params.get('addTo');
   $view.innerHTML = `
     <div class="search-box">${icon('search')}
-      <input id="q" type="search" placeholder="Titre d'un film…" autocomplete="off" autocorrect="off" enterkeyhint="search" value="${esc(lastQuery)}">
+      <input id="q" type="search" placeholder="Un film, un·e réalisateur·rice, un·e acteur·rice…" autocomplete="off" autocorrect="off" enterkeyhint="search" value="${esc(lastQuery)}">
     </div>
     <div id="results"></div>
     <button class="btn ghost block" data-act="manual-add">${icon('plus')} Ajouter un film à la main</button>`;
@@ -197,15 +199,33 @@ async function runSearch(q, addTo) {
   const mine = Object.values(D().films).filter((f) => f.id.startsWith('m_') && norm(f.title).includes(nq));
   box.innerHTML = '<p class="muted center">Recherche…</p>';
   try {
-    const { results } = await tmdb.search(lastQuery);
+    const [{ results }, people] = await Promise.all([
+      tmdb.search(lastQuery),
+      tmdb.searchPeople(lastQuery).catch(() => []),
+    ]);
     if (norm(lastQuery) !== nq || !document.getElementById('results')) return;
     const all = [...mine, ...results];
-    box.innerHTML = all.length
-      ? `<ul class="results">${all.map((f) => resultRow(f)).join('')}</ul>`
-      : '<p class="empty">Aucun film trouvé. Essaie le titre original ?</p>';
+    // les personnes passent en premier si leur nom correspond bien à la recherche
+    const strong = people.filter((p) => norm(p.name).includes(nq) || nq.split(' ').every((w) => norm(p.name).includes(w)));
+    const shownPeople = (strong.length ? strong : people).slice(0, strong.length ? 4 : 2);
+    const peopleHtml = shownPeople.length
+      ? `<h2 class="res-title">Personnes</h2><ul class="results people">${shownPeople.map(personRow).join('')}</ul>`
+      : '';
+    const filmsHtml = all.length
+      ? `<h2 class="res-title">Films</h2><ul class="results">${all.map((f) => resultRow(f)).join('')}</ul>`
+      : '';
+    box.innerHTML = strong.length ? peopleHtml + filmsHtml : filmsHtml + peopleHtml;
+    if (!all.length && !shownPeople.length) box.innerHTML = '<p class="empty">Rien trouvé. Essaie le titre original ?</p>';
   } catch (e) {
     box.innerHTML = (mine.length ? `<ul class="results">${mine.map((f) => resultRow(f)).join('')}</ul>` : '') + errorBox(e);
   }
+}
+
+function personRow(p) {
+  return `<li><a href="#/person/${esc(p.id)}">
+    <span class="thumb round">${p.profile ? `<img loading="lazy" src="${esc(tmdb.img(p.profile, 'w185'))}" alt="">` : `<span class="poster-ph"><span>${esc(p.name[0])}</span></span>`}</span>
+    <span class="r-text"><b>${esc(p.name)}</b>
+      <span class="muted">${esc(tmdb.jobLabel(p.department))}${p.knownFor.length ? ' · ' + esc(p.knownFor.join(', ')) : ''}</span></span></a></li>`;
 }
 
 function resultRow(f) {
@@ -308,7 +328,9 @@ function renderFilm(f, partial = false) {
       <div class="film-meta">
         <h1>${esc(f.title)}</h1>
         <p class="muted">${esc(f.year || '')}${f.runtime ? ' · ' + fmtRuntime(f.runtime) : ''}</p>
-        ${f.directors?.length ? `<p class="small">Réalisé par <b>${esc(f.directors.join(', '))}</b></p>` : ''}
+        ${f.directorPeople?.length
+          ? `<p class="small">Réalisé par ${f.directorPeople.map((d) => `<a class="person-link" href="#/person/${esc(d.id)}">${esc(d.name)}</a>`).join(', ')}</p>`
+          : f.directors?.length ? `<p class="small">Réalisé par <b>${esc(f.directors.join(', '))}</b></p>` : ''}
         ${f.originalTitle && f.originalTitle !== f.title ? `<p class="small muted"><i>${esc(f.originalTitle)}</i></p>` : ''}
       </div>
     </div>
@@ -338,8 +360,8 @@ function renderFilm(f, partial = false) {
     ${inLists.length ? `<section><h2>Dans tes listes</h2><div class="chips">${inLists.map((l) => `<a class="chip blue" href="#/list/${l.id}">${esc(l.name)}</a>`).join('')}</div></section>` : ''}
 
     ${f.cast?.length ? `<section><h2>Distribution</h2><div class="hscroll cast">${f.cast.map((c) => `
-      <div class="cast-item"><span class="cast-photo">${c.profile ? `<img loading="lazy" src="${tmdb.img(c.profile, 'w185')}" alt="">` : esc(c.name[0])}</span>
-      <b>${esc(c.name)}</b><span class="muted">${esc(c.character || '')}</span></div>`).join('')}</div></section>` : ''}
+      <a class="cast-item" ${c.id ? `href="#/person/${esc(c.id)}"` : ''}><span class="cast-photo">${c.profile ? `<img loading="lazy" src="${tmdb.img(c.profile, 'w185')}" alt="">` : esc(c.name[0])}</span>
+      <b>${esc(c.name)}</b><span class="muted">${esc(c.character || '')}</span></a>`).join('')}</div></section>` : ''}
 
     ${f.writers?.length || f.countries?.length ? `<section class="details small">
       ${f.writers?.length ? `<p><span class="muted">Scénario</span> ${esc(f.writers.join(', '))}</p>` : ''}
@@ -407,6 +429,12 @@ function filmActions(act, id) {
 // ============================================================
 // Journal : ajout / modification d'une entrée
 // ============================================================
+function seenLabel(iso) {
+  if (iso === localISO()) return 'Vu aujourd’hui ✓';
+  if (iso === localISO(new Date(Date.now() - 864e5))) return 'Vu hier';
+  return 'Vu le ' + fmtDate(iso);
+}
+
 function logSheet({ filmId, entry }) {
   const f = getFilmObj(filmId);
   const e = entry || { date: localISO(), rating: store.meta(filmId).rating || 0, liked: store.meta(filmId).liked || false, rewatch: store.entriesFor(filmId).length > 0, review: '', tags: [], spoiler: false };
@@ -414,7 +442,16 @@ function logSheet({ filmId, entry }) {
   const sheet = openSheet(`
     <div class="log-head"><span class="thumb">${posterImg(f, 'w154')}</span>
       <div><p class="muted small">${entry ? 'Modifier' : 'J’ai vu…'}</p><h3>${esc(f.title)}</h3><p class="muted small">${esc(f.year || '')}</p></div></div>
-    <label>Date<input type="date" id="l-date" value="${esc(e.date)}" max="${localISO()}"></label>
+    <div class="date-card">
+      <span class="date-ic">${icon('diary')}</span>
+      <span class="date-text"><span class="muted small">Date de visionnage</span><b id="l-date-text">${esc(seenLabel(e.date))}</b></span>
+    </div>
+    <div class="date-actions">
+      <button type="button" class="chip-btn" data-days="0">Aujourd’hui</button>
+      <button type="button" class="chip-btn" data-days="1">Hier</button>
+      <span class="date-picker-btn chip-btn">📅 Changer la date
+        <input type="date" id="l-date" value="${esc(e.date)}" max="${localISO()}" aria-label="Choisir la date"></span>
+    </div>
     <div class="log-rate">${starInput(state.rating, 'sheet-rate')}
       <button type="button" class="act ${state.liked ? 'on liked' : ''}" id="l-like">${icon('heart')}</button></div>
     <label class="check"><input type="checkbox" id="l-rewatch" ${state.rewatch ? 'checked' : ''}> ${icon('repeat', 'tiny')} Je l’avais déjà vu</label>
@@ -424,6 +461,20 @@ function logSheet({ filmId, entry }) {
     <button class="btn primary block" id="l-save">${entry ? 'Enregistrer' : 'Ajouter au journal'}</button>
     ${entry ? `<button class="btn ghost danger-text block" id="l-del">${icon('trash')} Supprimer l’entrée</button>` : ''}
   `);
+  const dateInput = sheet.querySelector('#l-date');
+  const syncDate = () => {
+    if (!dateInput.value) dateInput.value = localISO();
+    if (dateInput.value > localISO()) dateInput.value = localISO();
+    sheet.querySelector('#l-date-text').textContent = seenLabel(dateInput.value);
+    sheet.querySelectorAll('[data-days]').forEach((b) => b.classList.toggle('on', localISO(new Date(Date.now() - b.dataset.days * 864e5)) === dateInput.value));
+  };
+  dateInput.addEventListener('change', syncDate);
+  dateInput.addEventListener('input', syncDate);
+  sheet.querySelectorAll('[data-days]').forEach((b) => (b.onclick = () => {
+    dateInput.value = localISO(new Date(Date.now() - b.dataset.days * 864e5));
+    syncDate();
+  }));
+  syncDate();
   const si = sheet.querySelector('.star-input');
   si.addEventListener('click', (ev) => {
     const v = ratingFromClick(si, ev);
@@ -613,7 +664,7 @@ function listPage(id) {
 }
 
 // Petite recherche dans une feuille (pour listes et Top 4)
-function filmPicker(title, onPick) {
+function filmPicker(title, onPick, { allowText = false } = {}) {
   const sheet = openSheet(`<h3>${esc(title)}</h3>
     <div class="search-box">${icon('search')}<input id="pk-q" type="search" placeholder="Titre…" autocomplete="off"></div>
     <ul class="results compact" id="pk-res"></ul>`);
@@ -624,6 +675,8 @@ function filmPicker(title, onPick) {
     res.innerHTML = mine.map((f) => pickRow(f)).join('');
   };
   const pickRow = (f) => `<li><button data-pick="${esc(f.id)}"><span class="thumb">${posterImg(f, 'w92')}</span><span><b>${esc(f.title)}</b> <span class="muted">${esc(f.year || '')}</span></span></button></li>`;
+  const textRow = () => allowText && q.value.trim()
+    ? `<li><button data-text="1"><span class="thumb">${icon('edit')}</span><span>Juste « <b>${esc(q.value.trim())}</b> »</span></button></li>` : '';
   let found = new Map();
   let t;
   q.addEventListener('input', () => {
@@ -633,11 +686,13 @@ function filmPicker(title, onPick) {
       try {
         const { results } = await tmdb.search(q.value.trim());
         results.forEach((f) => found.set(f.id, f));
-        res.innerHTML = results.map(pickRow).join('') || '<p class="empty">Rien trouvé</p>';
-      } catch (e) { res.innerHTML = errorBox(e); }
+        res.innerHTML = textRow() + (results.map(pickRow).join('') || (allowText ? '' : '<p class="empty">Rien trouvé</p>'));
+      } catch (e) { res.innerHTML = textRow() + errorBox(e); }
     }, 350);
   });
   res.addEventListener('click', (ev) => {
+    const t = ev.target.closest('[data-text]');
+    if (t) return onPick({ id: null, title: q.value.trim(), poster: null }, t);
     const b = ev.target.closest('[data-pick]');
     if (!b) return;
     const f = film(b.dataset.pick) || found.get(b.dataset.pick);
@@ -808,6 +863,117 @@ function statsPage(_, params) {
     `}`;
 }
 
+
+// ============================================================
+// Personne : filmographie d'un·e réalisateur·rice ou acteur·rice
+// ============================================================
+const personCache = new Map();
+let personTab = null;
+
+async function personPage(id, _, token) {
+  $view.innerHTML = '<div class="loading">Chargement…</div>';
+  let p = personCache.get(id);
+  if (!p) {
+    try { p = await tmdb.person(id); } catch (e) {
+      if (current(token)) $view.innerHTML = errorBox(e);
+      return;
+    }
+    personCache.set(id, p);
+  }
+  if (!current(token)) return;
+  const tabs = [['directed', 'Réalisation'], ['acted', 'Acteur·rice'], ['wrote', 'Scénario']].filter(([k]) => p[k].length);
+  const preferred = p.department === 'Acting' ? 'acted' : p.department === 'Writing' ? 'wrote' : 'directed';
+  if (!tabs.some(([k]) => k === personTab)) personTab = tabs.some(([k]) => k === preferred) ? preferred : tabs[0]?.[0];
+  renderPerson(p, tabs);
+}
+
+function renderPerson(p, tabs) {
+  setTitle(p.name);
+  const list = personTab ? p[personTab] : [];
+  const seen = list.filter((f) => store.meta(f.id).watched).length;
+  const life = [p.birthday && `Né·e le ${fmtDate(p.birthday)}`, p.place, p.deathday && `† ${fmtDate(p.deathday)}`].filter(Boolean).join(' · ');
+  $view.innerHTML = `
+    <div class="person-head">
+      <span class="person-photo">${p.profile ? `<img src="${esc(tmdb.img(p.profile, 'w342'))}" alt="">` : esc(p.name[0])}</span>
+      <div><h1>${esc(p.name)}</h1>
+        <p class="muted small">${esc(tmdb.jobLabel(p.department))}</p>
+        ${life ? `<p class="muted small">${esc(life)}</p>` : ''}</div>
+    </div>
+    ${p.biography ? `<details class="bio"><summary><span class="clamp4">${esc(p.biography)}</span><span class="more">Lire la suite</span></summary><p>${esc(p.biography).replace(/\n/g, '<br>')}</p></details>` : ''}
+    ${tabs.length > 1 ? `<div class="pills">${tabs.map(([k, v]) => `<button class="pill ${k === personTab ? 'on' : ''}" data-act="person-tab" data-tab="${k}" data-id="${esc(p.id)}">${v} · ${p[k].length}</button>`).join('')}</div>` : ''}
+    ${list.length ? `<div class="progress"><span style="width:${(seen / list.length) * 100}%"></span></div>
+      <p class="small muted">Tu en as vu ${seen} sur ${list.length}</p>` : ''}
+    ${posterGrid(list, { info: true, years: true, empty: 'Aucun film.' })}
+    <p class="credit">Données : TMDB</p>`;
+}
+
+// ============================================================
+// Pile ou face entre deux films
+// ============================================================
+const DUEL_KEY = 'jmdb:duel';
+function loadDuel() {
+  try { return JSON.parse(localStorage.getItem(DUEL_KEY)) || { left: null, right: null }; } catch { return { left: null, right: null }; }
+}
+function saveDuel(d) {
+  try { localStorage.setItem(DUEL_KEY, JSON.stringify(d)); } catch {}
+}
+
+function duelSlot(side, f, label) {
+  return `<button class="duel-slot ${f ? 'filled' : ''}" data-act="duel-pick" data-side="${side}">
+    <span class="duel-label">${label}</span>
+    ${f ? `<span class="duel-poster">${posterImg(f, 'w342')}</span><b class="duel-title">${esc(f.title)}</b>`
+        : `<span class="duel-empty">${icon('plus')}<span>Choisir un film</span></span>`}
+  </button>`;
+}
+
+function duelPage() {
+  setTitle('Pile ou face');
+  const d = loadDuel();
+  $view.innerHTML = `
+    <p class="muted center duel-intro">Deux films, une pièce, zéro dispute.</p>
+    <div class="duel" id="duel">
+      ${duelSlot('left', d.left, 'Pile')}
+      <span class="vs">VS</span>
+      ${duelSlot('right', d.right, 'Face')}
+    </div>
+    <div class="coin-wrap"><div class="coin" id="coin">
+      <span class="coin-side pile">PILE</span><span class="coin-side face">FACE</span>
+    </div></div>
+    <button class="btn tonight block" id="flip" data-act="duel-flip" ${d.left && d.right ? '' : 'disabled'}>Lancer le pile ou face</button>
+    <div id="duel-result" class="duel-result"></div>
+    ${d.left || d.right ? `<button class="btn ghost block small" data-act="duel-clear">${icon('trash')} Vider</button>` : ''}`;
+}
+
+let flipping = false;
+function duelFlip() {
+  const d = loadDuel();
+  if (flipping || !d.left || !d.right) return;
+  flipping = true;
+  const win = crypto.getRandomValues(new Uint8Array(1))[0] % 2 === 0 ? 'left' : 'right';
+  const coin = document.getElementById('coin');
+  const slots = document.querySelectorAll('.duel-slot');
+  slots.forEach((s) => s.classList.remove('winner', 'loser'));
+  document.getElementById('duel-result').innerHTML = '';
+  coin.style.transition = 'none';
+  coin.style.transform = 'rotateY(0deg)';
+  void coin.offsetWidth;
+  coin.style.transition = '';
+  coin.classList.add('spinning');
+  coin.style.transform = `rotateY(${1800 + (win === 'left' ? 0 : 180)}deg)`;
+  setTimeout(() => {
+    coin.classList.remove('spinning');
+    flipping = false;
+    const f = d[win];
+    slots.forEach((s) => s.classList.add(s.dataset.side === win ? 'winner' : 'loser'));
+    document.getElementById('duel-result').innerHTML = `
+      <p class="duel-call">${win === 'left' ? 'Pile' : 'Face'} !</p>
+      <p>Ce soir, on regarde <b>${esc(f.title)}</b> 🍿</p>
+      ${f.id ? `<a class="btn primary block" href="#/film/${esc(f.id)}">Voir la fiche</a>` : ''}`;
+    navigator.vibrate?.(30);
+    document.getElementById('duel-result').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, 1700);
+}
+
 // ============================================================
 // Réglages
 // ============================================================
@@ -827,10 +993,16 @@ function settingsPage() {
     </section>
     <section class="card">
       <h2>Mot de passe</h2>
-      <p class="small muted">JMDB se verrouille à chaque ouverture et après 1 minute en arrière-plan.</p>
-      <label>Mot de passe actuel<input id="s-pw-old" type="password" autocomplete="current-password"></label>
+      <p class="small muted">Il protège ton JMDB et sert en secours si Face ID ne marche pas.</p>
+      <label>Mot de passe actuel<input id="s-pw-old" type="password" autocomplete="current-password" placeholder="Pas nécessaire si tu es entrée avec Face ID"></label>
       <label>Nouveau mot de passe<input id="s-pw-new" type="password" autocomplete="new-password"></label>
       <button class="btn ghost block" data-act="change-password">Changer mon mot de passe</button>
+    </section>
+    <section class="card">
+      <h2>Face ID & verrouillage</h2>
+      <div id="s-bio"><p class="small muted">Vérification…</p></div>
+      <label>Redemander l’identification
+        <select id="s-delay">${LOCK_DELAYS.map(([ms, label]) => `<option value="${ms}" ${ms === (s.lockDelay || 60e3) ? 'selected' : ''}>${label} sans utiliser l’appli</option>`).join('')}</select></label>
     </section>
     <section class="card">
       <h2>Sauvegarde</h2>
@@ -845,6 +1017,11 @@ function settingsPage() {
       <p class="small muted">Fait avec amour, rien que pour toi 💗<br>Données films : The Movie Database (TMDB).</p>
       <button class="btn ghost danger-text block" data-act="reset">Tout effacer</button>
     </section>`;
+  renderBioSetting();
+  document.getElementById('s-delay').addEventListener('change', (ev) => {
+    store.setSettings({ lockDelay: +ev.target.value });
+    toast('Enregistré ✓');
+  });
   document.getElementById('s-import').addEventListener('change', async (ev) => {
     const file = ev.target.files[0];
     if (!file) return;
@@ -857,6 +1034,18 @@ function settingsPage() {
       toast('Ce fichier n’est pas une sauvegarde JMDB');
     }
   });
+}
+
+async function renderBioSetting() {
+  const box = document.getElementById('s-bio');
+  if (!box) return;
+  if (!(await biometricAvailable())) {
+    box.innerHTML = '<p class="small muted">Face ID n’est pas disponible ici. Ouvre JMDB depuis son icône sur l’écran d’accueil de l’iPhone.</p>';
+    return;
+  }
+  box.innerHTML = biometricEnabled()
+    ? `<p class="small">✅ Face ID est activé : ton visage suffit pour entrer.</p><button class="btn ghost block" data-act="bio-off">Désactiver Face ID</button>`
+    : `<p class="small muted">Entre dans JMDB avec ton visage au lieu du mot de passe.</p><button class="btn primary block" data-act="bio-on">Activer Face ID</button>`;
 }
 
 async function saveSettings() {
@@ -927,6 +1116,24 @@ document.addEventListener('click', async (ev) => {
   switch (act) {
     case 'close-sheet': return closeSheet();
     case 'tonight': return tonight();
+    case 'duel-pick': {
+      const side = el.dataset.side;
+      return filmPicker(side === 'left' ? 'Film de gauche (Pile)' : 'Film de droite (Face)', (f) => {
+        const d = loadDuel();
+        d[side] = { id: f.id, title: f.title, year: f.year, poster: f.poster };
+        saveDuel(d);
+        closeSheet();
+        duelPage();
+      }, { allowText: true });
+    }
+    case 'duel-flip': return duelFlip();
+    case 'duel-clear': saveDuel({ left: null, right: null }); return duelPage();
+    case 'person-tab': {
+      personTab = el.dataset.tab;
+      const p = personCache.get(el.dataset.id);
+      const tabs = [['directed', 'Réalisation'], ['acted', 'Acteur·rice'], ['wrote', 'Scénario']].filter(([k]) => p[k].length);
+      return renderPerson(p, tabs);
+    }
     case 'manual-add': return manualAdd();
     case 'new-list': return newListSheet();
     case 'edit-entry': {
@@ -978,6 +1185,12 @@ document.addEventListener('click', async (ev) => {
       store.toggleFavorite({ id: el.dataset.film });
       return profile();
     case 'save-settings': return saveSettings();
+    case 'bio-on':
+      try { await enableBiometric(); toast('Face ID activé 🙂'); } catch { toast('Face ID n’a pas pu être activé'); }
+      return renderBioSetting();
+    case 'bio-off':
+      disableBiometric(); toast('Face ID désactivé');
+      return renderBioSetting();
     case 'change-password': {
       const oldPw = document.getElementById('s-pw-old'), newPw = document.getElementById('s-pw-new');
       try {

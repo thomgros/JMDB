@@ -89,13 +89,13 @@ export function posterImg(f, size = 'w342') {
     : `<span class="poster-ph"><span>${esc(f?.title || '?')}</span></span>`;
 }
 
-export function poster(f, { size = 'w342', info = false, rank = null, cls = '' } = {}) {
+export function poster(f, { size = 'w342', info = false, rank = null, cls = '', year = false } = {}) {
   if (!f) return '';
   const m = store.meta(f.id);
   const badges = info
-    ? `<span class="poster-info">${stars(m.rating)}${m.liked ? icon('heart', 'tiny liked') : ''}</span>`
+    ? `<span class="poster-info">${stars(m.rating)}${m.liked ? icon('heart', 'tiny liked') : ''}${m.watched && !m.rating && !m.liked ? icon('eye', 'tiny seen') : ''}${year && f.year ? `<span class="p-year">${esc(f.year)}</span>` : ''}</span>`
     : '';
-  return `<a class="poster ${cls}" href="#/film/${esc(f.id)}">
+  return `<a class="poster ${cls} ${info && m.watched ? 'is-seen' : ''}" href="#/film/${esc(f.id)}">
     ${rank != null ? `<span class="rank">${rank}</span>` : ''}
     <span class="poster-frame">${posterImg(f, size)}</span>${badges}</a>`;
 }
@@ -107,7 +107,7 @@ export function posterRow(films, empty = '') {
 
 export function posterGrid(films, opts = {}) {
   if (!films.length) return `<p class="empty">${opts.empty || 'Rien ici pour le moment.'}</p>`;
-  return `<div class="grid">${films.map((f, i) => poster(f, { info: opts.info, rank: opts.ranked ? i + 1 : null })).join('')}</div>`;
+  return `<div class="grid">${films.map((f, i) => poster(f, { info: opts.info, year: opts.years, rank: opts.ranked ? i + 1 : null })).join('')}</div>`;
 }
 
 export function collage(films) {

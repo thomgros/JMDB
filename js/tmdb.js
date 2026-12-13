@@ -75,11 +75,51 @@ export async function details(id) {
     runtime: d.runtime || 0,
     genres: (d.genres || []).map((g) => g.name),
     directors: crew.filter((c) => c.job === 'Director').map((c) => c.name),
+    directorPeople: crew.filter((c) => c.job === 'Director').map((c) => ({ id: String(c.id), name: c.name })),
     writers: [...new Set(crew.filter((c) => c.department === 'Writing').map((c) => c.name))].slice(0, 4),
-    cast: (d.credits?.cast || []).slice(0, 15).map((c) => ({ name: c.name, character: c.character, profile: c.profile_path })),
+    cast: (d.credits?.cast || []).slice(0, 15).map((c) => ({ id: String(c.id), name: c.name, character: c.character, profile: c.profile_path })),
     overview: d.overview,
     tagline: d.tagline,
     countries: (d.production_countries || []).map((c) => c.name),
     similar: (d.similar?.results || []).slice(0, 12).map(lite),
+  };
+}
+
+// ---------- Personnes (réalisateurs, acteurs) ----------
+const JOBS = { Directing: 'Réalisation', Acting: 'Acteur·rice', Writing: 'Scénario', Production: 'Production', Sound: 'Musique', Camera: 'Image', Editing: 'Montage' };
+export const jobLabel = (dep) => JOBS[dep] || dep || '';
+
+export async function searchPeople(q) {
+  const r = await get('/search/person', { query: q, include_adult: 'false' });
+  return r.results
+    .filter((p) => p.known_for_department && (p.profile_path || p.popularity > 1))
+    .map((p) => ({
+      id: String(p.id),
+      name: p.name,
+      profile: p.profile_path,
+      department: p.known_for_department,
+      popularity: p.popularity || 0,
+      knownFor: (p.known_for || []).filter((k) => k.media_type === 'movie').map((k) => k.title).slice(0, 3),
+    }));
+}
+
+export async function person(id) {
+  const p = await get('/person/' + id, { append_to_response: 'movie_credits' });
+  const credits = p.movie_credits || { cast: [], crew: [] };
+  const uniq = (arr) => [...new Map(arr.map((m) => [m.id, m])).values()];
+  const byDate = (a, b) => (b.release_date || '9999').localeCompare(a.release_date || '9999');
+  const directed = uniq(credits.crew.filter((c) => c.job === 'Director')).sort(byDate).map(lite);
+  const acted = uniq(credits.cast.filter((c) => !(c.genre_ids || []).includes(99) || c.character)).sort(byDate).map(lite);
+  const wrote = uniq(credits.crew.filter((c) => c.department === 'Writing')).sort(byDate).map(lite);
+  return {
+    id: String(p.id),
+    name: p.name,
+    profile: p.profile_path,
+    department: p.known_for_department,
+    biography: p.biography,
+    birthday: p.birthday,
+    deathday: p.deathday,
+    place: p.place_of_birth,
+    directed, acted, wrote,
   };
 }

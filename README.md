@@ -10,6 +10,9 @@ C'est une application web (PWA) qu'on installe sur l'iPhone depuis Safari.
 - **Journal** : date de visionnage, note, coup de cœur, « revu », critique (avec option spoiler), tags
 - **Listes** perso, classées ou non, avec la progression « vu X sur Y »
 - **À voir** (watchlist) avec un bouton « Qu'est-ce qu'on regarde ce soir ? » qui tire un film au hasard
+- **Pile ou face** : deux films côte à côte, une pièce qui tourne, un gagnant pour ce soir
+- **Recherche de réalisateurs et d'acteurs** avec toute leur filmographie (et « tu en as vu X sur Y »)
+- **Date de visionnage** pré-remplie à aujourd'hui, modifiable avec le calendrier de l'iPhone
 - **Profil** : Top 4 des films préférés, activité récente, répartition des notes
 - **Statistiques** par année : films par mois, heures, genres, décennies, réalisateurs et acteurs les plus vus
 - Ajout manuel d'un film introuvable (avec photo pour l'affiche)
@@ -21,7 +24,8 @@ Toutes les données restent **sur l'iPhone de Julia** (aucun compte, aucun serve
 ## Mot de passe
 
 - Au premier lancement, Julia choisit **son propre mot de passe**.
-- L'app se verrouille à chaque ouverture, et après 1 minute en arrière-plan.
+- **Face ID** : après la première connexion, Julia peut entrer avec son visage (clé d'accès WebAuthn de l'iPhone, signature vérifiée localement).
+- Délai avant de redemander l'identification réglable (1 min à 1 jour).
 - Le mot de passe n'est jamais stocké en clair : seule une empreinte (PBKDF2-SHA256) est gardée sur le téléphone.
   Il n'est inclus ni dans les sauvegardes ni dans le code.
 - Il peut être changé dans **Moi → Réglages**.
