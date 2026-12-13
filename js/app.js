@@ -54,6 +54,7 @@ function router() {
       const isRoot = !!tab;
       $back.hidden = isRoot;
       $logo.hidden = !isRoot;
+      document.getElementById('topbar').classList.toggle('home-bar', tab === 'home');
       setTitle('');
       closeSheet();
       Promise.resolve(view(m[1] && decodeURIComponent(m[1]), params, token)).catch((e) => {
