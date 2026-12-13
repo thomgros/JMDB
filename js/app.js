@@ -8,7 +8,7 @@ import {
 } from './ui.js';
 
 const $view = document.getElementById('view');
-const $title = document.getElementById('top-title');
+const $title = document.getElementById('page-title');
 const $back = document.getElementById('top-back');
 const $logo = document.getElementById('top-logo');
 const D = () => store.data;
@@ -53,8 +53,6 @@ function router() {
       document.querySelectorAll('#tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
       const isRoot = !!tab;
       $back.hidden = isRoot;
-      $logo.hidden = !isRoot;
-      document.getElementById('topbar').classList.toggle('home-bar', tab === 'home');
       setTitle('');
       closeSheet();
       Promise.resolve(view(m[1] && decodeURIComponent(m[1]), params, token)).catch((e) => {
@@ -68,7 +66,7 @@ function router() {
   location.hash = '#/home';
 }
 
-function setTitle(t) { $title.textContent = t; }
+function setTitle(t) { $title.textContent = t; $title.hidden = !t; }
 const current = (token) => token === renderToken;
 
 window.addEventListener('hashchange', () => { navDepth++; router(); });
@@ -641,7 +639,7 @@ let listEditMode = false;
 function listPage(id) {
   const l = store.list(id);
   if (!l) { $view.innerHTML = '<p class="empty">Liste introuvable.</p>'; return; }
-  setTitle('Liste');
+  setTitle('');
   const fs = filmsOf(l.items);
   const watched = fs.filter((f) => store.meta(f.id).watched).length;
   $view.innerHTML = `
@@ -889,7 +887,7 @@ async function personPage(id, _, token) {
 }
 
 function renderPerson(p, tabs) {
-  setTitle(p.name);
+  setTitle('');
   const list = personTab ? p[personTab] : [];
   const seen = list.filter((f) => store.meta(f.id).watched).length;
   const life = [p.birthday && `Né·e le ${fmtDate(p.birthday)}`, p.place, p.deathday && `† ${fmtDate(p.deathday)}`].filter(Boolean).join(' · ');

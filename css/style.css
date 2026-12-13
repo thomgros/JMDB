@@ -91,7 +91,6 @@ img { display: block; }
   border-bottom: 1px solid var(--line);
   min-height: calc(var(--safe-top) + 54px);
 }
-#top-title { font-weight: 750; font-size: 17px; color: var(--heading); flex: 1; }
 .top-btn { background: none; border: 0; color: var(--heading); padding: 6px; margin: -6px; display: flex; cursor: pointer; }
 .top-btn.right { margin-left: auto; }
 [hidden] { display: none !important; }
@@ -466,13 +465,15 @@ body.blur #view, body.blur #sheet-root { filter: blur(24px); }
 .btn.ghost { background: var(--card); }
 .btn.ghost.on, .btn.fav-on { color: var(--bordeaux); }
 .logo-badge, .logo-badge.big {
-  background: var(--pink);
+  background: var(--neon);
   color: var(--butter);
-  /* léger contour pour que le jaune beurre reste lisible sur le rose pâle */
-  text-shadow: 0 0 1px rgba(110, 23, 52, .55), 0 1px 2px rgba(110, 23, 52, .35);
+  text-shadow: 0 1px 2px rgba(110, 23, 52, .45);
 }
-/* logo centré sur la page d'accueil */
-#topbar.home-bar #top-logo { position: absolute; left: 50%; transform: translateX(-50%); }
+/* logo centré sur toutes les pages */
+#topbar { justify-content: space-between; }
+#top-logo { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); }
+#page-title { max-width: 720px; margin: 0 auto; padding: 16px 16px 0; font-size: 26px; }
+#page-title + #view { padding-top: 10px; }
 .stat-card, .stat-card b, .stat-card span, .big-stats div, .big-stats span, .big-stats b { color: var(--bordeaux); }
 .act.on, .act.on span { color: var(--bordeaux); }
 .chip { background: var(--card-2); color: var(--ink); }
