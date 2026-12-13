@@ -586,3 +586,6 @@ button.pill.on { color: #fff; background: var(--neon); }
 .faceid-icon { color: var(--neon); margin-bottom: 10px; }
 .faceid-icon svg { width: 64px; height: 64px; }
 .or { color: var(--muted); font-size: 14px; margin: 6px 0 0; }
+.lk-err { color: #FF6B8E; }
+.lk-err.ok { color: #8FE3B0; }
+.sync-line { margin: 2px 0 8px; }

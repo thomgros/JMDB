@@ -1,5 +1,7 @@
-// Verrou de JMDB : mot de passe choisi par Julia, stocké uniquement sous forme d'empreinte (PBKDF2).
+// Accès à JMDB : compte de Julia (email + mot de passe), Face ID, verrouillage.
+// L'empreinte locale (PBKDF2) du mot de passe permet de déverrouiller même sans réseau.
 import { store } from './store.js';
+import * as cloud from './cloud.js';
 import { esc } from './ui.js';
 
 const ITERATIONS = 150000;
@@ -131,11 +133,14 @@ async function biometricCheck() {
   return true;
 }
 
-
+// ============================================================
+// Écrans : connexion au compte, déverrouillage, Face ID
+// ============================================================
 const eye = `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>`;
 const pwField = (id, label, auto) => `<label>${label}<span class="pw-wrap">
   <input id="${id}" type="password" autocomplete="${auto}" autocapitalize="off" autocorrect="off" spellcheck="false">
   <button type="button" class="pw-eye" data-for="${id}" aria-label="Afficher">${eye}</button></span></label>`;
+const faceIdSvg = `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14V8a4 4 0 0 1 4-4h6M34 4h6a4 4 0 0 1 4 4v6M44 34v6a4 4 0 0 1-4 4h-6M14 44H8a4 4 0 0 1-4-4v-6"/><path d="M16 17v4M32 17v4M24 17v10h-2M17 33c4 3.5 10 3.5 14 0"/></svg>`;
 
 function showScreen(html) {
   let el = document.getElementById('lock');
@@ -158,32 +163,81 @@ function hideScreen() {
   document.body.classList.remove('locked');
 }
 
-// Premier lancement : Julia choisit son mot de passe
-function createScreen(resolve) {
-  const name = esc(store.data.settings.name || 'Julia');
+// ---------- Connexion / création du compte ----------
+function loginScreen(resolve, mode = 'login', prefill = '') {
+  const create = mode === 'create';
   const el = showScreen(`
-    <h1>Bienvenue ${name} 💗</h1>
-    <p class="muted">Choisis ton mot de passe : il protège ton JMDB. Toi seule le connais.</p>
-    <form id="lk-form">
-      ${pwField('lk-1', 'Mot de passe', 'new-password')}
-      ${pwField('lk-2', 'Encore une fois', 'new-password')}
+    <h1>${create ? 'Créer ton compte 💗' : 'Coucou 💗'}</h1>
+    <p class="muted">${create
+      ? 'Tes films seront enregistrés sur ton compte : tu ne les perdras plus jamais.'
+      : 'Connecte-toi pour retrouver tous tes films.'}</p>
+    <form id="lk-form" novalidate>
+      <label>Email<input id="lk-email" type="email" autocomplete="${create ? 'username' : 'username'}" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="email" value="${esc(prefill)}"></label>
+      ${pwField('lk-1', 'Mot de passe', create ? 'new-password' : 'current-password')}
+      ${create ? pwField('lk-2', 'Encore une fois', 'new-password') : ''}
       <p class="lk-err" id="lk-err"></p>
-      <button class="btn primary block">C'est parti !</button>
+      <button class="btn primary block">${create ? 'Créer mon compte' : 'Se connecter'}</button>
     </form>
-    <p class="small muted">⚠️ Note-le bien quelque part : s'il est oublié, il n'y a aucun moyen de le récupérer.</p>`);
+    ${create
+      ? `<button class="btn ghost block small" id="lk-switch">J’ai déjà un compte</button>`
+      : `<button class="btn ghost block small" id="lk-forgot">Mot de passe oublié ?</button>
+         <button class="btn ghost block small" id="lk-switch">Première fois ? Créer mon compte</button>`}`);
+  const email = el.querySelector('#lk-email');
+  const err = el.querySelector('#lk-err');
+  el.querySelector('#lk-switch').onclick = () => loginScreen(resolve, create ? 'login' : 'create', email.value);
+  el.querySelector('#lk-forgot')?.addEventListener('click', () => forgotScreen(resolve, email.value));
   el.querySelector('#lk-form').onsubmit = async (e) => {
     e.preventDefault();
-    const a = el.querySelector('#lk-1').value, b = el.querySelector('#lk-2').value;
-    const err = el.querySelector('#lk-err');
-    if (a.length < 4) return (err.textContent = 'Au moins 4 caractères, s’il te plaît.');
-    if (a !== b) return (err.textContent = 'Les deux mots de passe ne sont pas identiques.');
-    await setPassword(a);
-    markUnlocked();
-    offerBiometric(resolve);
+    const pw = el.querySelector('#lk-1').value;
+    if (!email.value.trim()) return (err.textContent = 'Il manque ton email.');
+    if (create) {
+      if (pw.length < 6) return (err.textContent = 'Au moins 6 caractères, s’il te plaît.');
+      if (pw !== el.querySelector('#lk-2').value) return (err.textContent = 'Les deux mots de passe ne sont pas identiques.');
+    }
+    const btn = el.querySelector('#lk-form button.primary');
+    btn.disabled = true;
+    err.textContent = '';
+    try {
+      const user = create ? await cloud.signUp(email.value, pw) : await cloud.signIn(email.value, pw);
+      await setPassword(pw); // permet de déverrouiller hors connexion
+      showScreen(`<h1>Un instant…</h1><p class="muted">Je récupère tes films ✨</p>`);
+      cloud.startSync(user);
+      try { await cloud.pull(); } catch (e2) { console.error(e2); }
+      markUnlocked();
+      offerBiometric(resolve);
+    } catch (e2) {
+      err.textContent = cloud.errorMessage(e2);
+      btn.disabled = false;
+    }
   };
 }
 
-// Proposer Face ID une fois (après la création ou un déverrouillage par mot de passe)
+function forgotScreen(resolve, prefill = '') {
+  const el = showScreen(`
+    <h1>Mot de passe oublié</h1>
+    <p class="muted">Indique ton email : tu vas recevoir un lien pour choisir un nouveau mot de passe. Pense à regarder dans les spams.</p>
+    <form id="lk-form">
+      <label>Email<input id="lk-email" type="email" autocapitalize="off" inputmode="email" value="${esc(prefill)}"></label>
+      <p class="lk-err" id="lk-err"></p>
+      <button class="btn primary block">Envoyer le lien</button>
+    </form>
+    <button class="btn ghost block" id="lk-back">Retour</button>`);
+  el.querySelector('#lk-back').onclick = () => loginScreen(resolve, 'login', el.querySelector('#lk-email').value);
+  el.querySelector('#lk-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const err = el.querySelector('#lk-err');
+    try {
+      await cloud.resetPassword(el.querySelector('#lk-email').value);
+      err.classList.add('ok');
+      err.textContent = 'C’est envoyé ! Ouvre le lien reçu par email, puis reviens te connecter.';
+    } catch (e2) {
+      err.classList.remove('ok');
+      err.textContent = cloud.errorMessage(e2);
+    }
+  };
+}
+
+// ---------- Proposer Face ID (une fois) ----------
 async function offerBiometric(resolve) {
   if (biometricEnabled() || store.data.settings.bioAsked || !(await biometricAvailable())) {
     hideScreen();
@@ -201,7 +255,7 @@ async function offerBiometric(resolve) {
       await enableBiometric();
       hideScreen();
       resolve();
-    } catch (e) {
+    } catch {
       el.querySelector('#lk-err').textContent = 'Face ID n’a pas pu être activé. Tu pourras réessayer dans Réglages.';
     }
   };
@@ -212,9 +266,7 @@ async function offerBiometric(resolve) {
   };
 }
 
-const faceIdSvg = `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14V8a4 4 0 0 1 4-4h6M34 4h6a4 4 0 0 1 4 4v6M44 34v6a4 4 0 0 1-4 4h-6M14 44H8a4 4 0 0 1-4-4v-6"/><path d="M16 17v4M32 17v4M24 17v10h-2M17 33c4 3.5 10 3.5 14 0"/></svg>`;
-
-// Écran de déverrouillage
+// ---------- Déverrouillage (déjà connectée) ----------
 function unlockScreen(resolve) {
   const name = esc(store.data.settings.name || 'Julia');
   const el = showScreen(`
@@ -227,8 +279,7 @@ function unlockScreen(resolve) {
     <button class="btn ghost block small" id="lk-forgot">Mot de passe oublié ?</button>`);
   const input = el.querySelector('#lk-1');
   if (biometricEnabled()) {
-    const form = el.querySelector('#lk-form');
-    form.insertAdjacentHTML('beforebegin', `<button class="btn faceid block" id="lk-bio">${faceIdSvg} Entrer avec Face ID</button><p class="or">ou avec ton mot de passe</p>`);
+    el.querySelector('#lk-form').insertAdjacentHTML('beforebegin', `<button class="btn faceid block" id="lk-bio">${faceIdSvg} Entrer avec Face ID</button><p class="or">ou avec ton mot de passe</p>`);
     const tryBio = async () => {
       try {
         if (await biometricCheck()) {
@@ -236,7 +287,7 @@ function unlockScreen(resolve) {
           hideScreen();
           resolve();
         }
-      } catch { /* annulé ou refusé : le mot de passe reste possible */ }
+      } catch { /* annulé : le mot de passe reste possible */ }
     };
     el.querySelector('#lk-bio').onclick = tryBio;
     tryBio();
@@ -248,7 +299,11 @@ function unlockScreen(resolve) {
     e.preventDefault();
     const btn = el.querySelector('#lk-form button.primary');
     btn.disabled = true;
-    const ok = await checkPassword(input.value);
+    let ok = false;
+    if (store.data.settings.lock) ok = await checkPassword(input.value);
+    else {
+      try { await cloud.signIn(cloud.currentUser().email, input.value); ok = true; await setPassword(input.value); } catch {}
+    }
     if (ok) {
       markUnlocked();
       offerBiometric(resolve);
@@ -257,39 +312,27 @@ function unlockScreen(resolve) {
     fails++;
     el.querySelector('#lk-err').textContent = 'Mot de passe incorrect.';
     input.value = '';
-    // petite attente qui s'allonge après plusieurs erreurs
     setTimeout(() => { btn.disabled = false; input.focus(); }, Math.min(fails, 10) * 600);
   };
-  el.querySelector('#lk-forgot').onclick = () => forgotScreen(resolve);
-}
-
-function forgotScreen(resolve) {
-  const el = showScreen(`
-    <h1>Mot de passe oublié</h1>
-    <p>Pour protéger tes films, il n’existe aucun moyen de retrouver le mot de passe.</p>
-    <p>La seule solution est d’<b>effacer JMDB</b> sur ce téléphone et de recommencer. Si tu as fait une sauvegarde, tu pourras ensuite la restaurer dans <b>Moi → Réglages</b>.</p>
-    <p class="small muted">Pour confirmer, écris <b>EFFACER</b> ci-dessous.</p>
-    <input id="lk-confirm" autocapitalize="characters" autocomplete="off">
-    <button class="btn danger block" id="lk-wipe">Tout effacer et recommencer</button>
-    <button class="btn ghost block" id="lk-back">Retour</button>`);
-  el.querySelector('#lk-back').onclick = () => unlockScreen(resolve);
-  el.querySelector('#lk-wipe').onclick = () => {
-    if (el.querySelector('#lk-confirm').value.trim().toUpperCase() !== 'EFFACER') return;
-    store.reset();
-    store.setSettings({ lock: null, bio: null, bioAsked: false });
-    createScreen(resolve);
+  // Oublié : on se déconnecte (les films restent en sécurité sur le compte) et on passe par l'email
+  el.querySelector('#lk-forgot').onclick = async () => {
+    const email = cloud.currentUser()?.email || '';
+    await logOutAndWipe(false);
+    forgotScreen(resolve, email);
   };
 }
 
 export function requireUnlock() {
-  return new Promise((resolve) => {
+  return new Promise(async (resolve) => {
+    const user = await cloud.authReady();
+    if (!user) return loginScreen(resolve, 'login');
+    cloud.startSync(user);
     // encore dans le délai choisi : pas besoin de se ré-identifier
-    if (store.data.settings.lock && Date.now() - lastActive() < lockDelay()) {
+    if (Date.now() - lastActive() < lockDelay()) {
       markUnlocked();
       return resolve();
     }
-    if (!store.data.settings.lock) createScreen(resolve);
-    else unlockScreen(resolve);
+    unlockScreen(resolve);
   });
 }
 
@@ -298,11 +341,10 @@ export function watchBackground(onRelock) {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       if (unlocked) touch();
-      // on masque le contenu tout de suite (aperçu du sélecteur d'apps)
       document.body.classList.add('blur');
     } else {
       document.body.classList.remove('blur');
-      if (unlocked && store.data.settings.lock && Date.now() - lastActive() > lockDelay()) {
+      if (unlocked && Date.now() - lastActive() > lockDelay()) {
         unlocked = false;
         requireUnlock().then(onRelock);
       }
@@ -310,10 +352,26 @@ export function watchBackground(onRelock) {
   });
 }
 
-// Changement de mot de passe (depuis les réglages)
+// Changement de mot de passe (depuis les réglages) : sur le compte et sur ce téléphone
 export async function changePassword(current, next) {
-  // entrée avec Face ID : pas besoin de l'ancien mot de passe (pratique s'il est oublié)
-  if (!unlockedByBio && !(await checkPassword(current))) throw new Error('Mot de passe actuel incorrect.');
-  if (next.length < 4) throw new Error('Au moins 4 caractères, s’il te plaît.');
+  if (next.length < 6) throw new Error('Au moins 6 caractères, s’il te plaît.');
+  try {
+    await cloud.changeAccountPassword(current, next);
+  } catch (e) {
+    throw new Error(cloud.errorMessage(e));
+  }
   await setPassword(next);
 }
+
+// Déconnexion : les films restent sur le compte, on vide seulement ce téléphone
+export async function logOutAndWipe(reload = true) {
+  await cloud.logOut();
+  unlocked = false;
+  try {
+    Object.keys(localStorage).filter((k) => k.startsWith('jmdb:')).forEach((k) => localStorage.removeItem(k));
+  } catch {}
+  store.wipe();
+  if (reload) location.reload();
+}
+
+export const accountEmail = () => cloud.currentUser()?.email || '';

@@ -1,7 +1,8 @@
 // JMDB — Julia Movie Data Base
 import { store, byDateDesc } from './store.js';
 import * as tmdb from './tmdb.js';
-import { requireUnlock, isUnlocked, watchBackground, changePassword, biometricAvailable, biometricEnabled, enableBiometric, disableBiometric, LOCK_DELAYS } from './lock.js';
+import { requireUnlock, isUnlocked, watchBackground, changePassword, biometricAvailable, biometricEnabled, enableBiometric, disableBiometric, LOCK_DELAYS, logOutAndWipe, accountEmail } from './lock.js';
+import { pull, syncStatus, onSyncStatus } from './cloud.js';
 import {
   esc, icon, stars, starInput, ratingFromClick, poster, posterImg, posterRow, posterGrid, collage,
   toast, openSheet, closeSheet, confirmSheet, localISO, fmtDate, fmtRuntime, MONTHS, MONTHS_SHORT,
@@ -976,10 +977,30 @@ function duelFlip() {
 // ============================================================
 // Réglages
 // ============================================================
+function syncLabel(st) {
+  return {
+    saving: '☁️ Enregistrement en cours…',
+    pending: '☁️ Enregistrement en cours…',
+    offline: '📴 Hors connexion : tout sera envoyé dès le retour du réseau',
+    error: '⚠️ Problème d’enregistrement en ligne (nouvel essai au prochain changement)',
+  }[st] || '✅ Tout est enregistré en ligne';
+}
+onSyncStatus((st) => {
+  const el = document.getElementById('s-sync');
+  if (el) el.textContent = syncLabel(st);
+});
+
 function settingsPage() {
   setTitle('Réglages');
   const s = D().settings;
   $view.innerHTML = `
+    <section class="card">
+      <h2>Mon compte</h2>
+      <p class="small">${icon('user', 'tiny')} ${esc(accountEmail())}</p>
+      <p class="small sync-line" id="s-sync">${syncLabel(syncStatus())}</p>
+      <p class="small muted">Tes films sont enregistrés sur ton compte : même si tu supprimes l’appli ou changes d’iPhone, il suffit de te reconnecter pour tout retrouver.</p>
+      <button class="btn ghost block" data-act="logout">Se déconnecter</button>
+    </section>
     <section class="card">
       <h2>Profil</h2>
       <label>Prénom<input id="s-name" value="${esc(s.name)}"></label>
@@ -992,8 +1013,8 @@ function settingsPage() {
     </section>
     <section class="card">
       <h2>Mot de passe</h2>
-      <p class="small muted">Il protège ton JMDB et sert en secours si Face ID ne marche pas.</p>
-      <label>Mot de passe actuel<input id="s-pw-old" type="password" autocomplete="current-password" placeholder="Pas nécessaire si tu es entrée avec Face ID"></label>
+      <p class="small muted">C’est celui de ton compte. Il sert aussi en secours si Face ID ne marche pas.</p>
+      <label>Mot de passe actuel<input id="s-pw-old" type="password" autocomplete="current-password"></label>
       <label>Nouveau mot de passe<input id="s-pw-new" type="password" autocomplete="new-password"></label>
       <button class="btn ghost block" data-act="change-password">Changer mon mot de passe</button>
     </section>
@@ -1004,8 +1025,8 @@ function settingsPage() {
         <select id="s-delay">${LOCK_DELAYS.map(([ms, label]) => `<option value="${ms}" ${ms === (s.lockDelay || 60e3) ? 'selected' : ''}>${label} sans utiliser l’appli</option>`).join('')}</select></label>
     </section>
     <section class="card">
-      <h2>Sauvegarde</h2>
-      <p class="small muted">Tes films sont enregistrés uniquement sur cet iPhone. Fais une sauvegarde de temps en temps (dans Fichiers ou iCloud Drive).
+      <h2>Sauvegarde (en plus)</h2>
+      <p class="small muted">Facultatif : une copie de tes films dans un fichier (Fichiers ou iCloud Drive).
       ${s.lastBackup ? `<br>Dernière sauvegarde : ${fmtDate(localISO(new Date(s.lastBackup)))}` : ''}</p>
       <button class="btn primary block" data-act="export">${icon('download')} Sauvegarder mes films</button>
       <label class="btn ghost block file-btn">${icon('share')} Restaurer une sauvegarde<input type="file" accept="application/json,.json" id="s-import" hidden></label>
@@ -1200,8 +1221,14 @@ document.addEventListener('click', async (ev) => {
       return;
     }
     case 'export': return exportData();
+    case 'logout':
+      if (await confirmSheet('Te déconnecter ? Tes films restent en sécurité sur ton compte.', 'Se déconnecter')) {
+        toast('À bientôt 💗');
+        await logOutAndWipe();
+      }
+      return;
     case 'reset':
-      if (await confirmSheet('Effacer TOUS les films, le journal et les listes ? C’est définitif.', 'Tout effacer')) {
+      if (await confirmSheet('Effacer TOUS les films, le journal et les listes, aussi sur ton compte ? C’est définitif.', 'Tout effacer')) {
         if (await confirmSheet('Vraiment sûre ? Pense à faire une sauvegarde avant.', 'Oui, tout effacer')) {
           store.reset();
           toast('Tout a été effacé');
@@ -1215,8 +1242,17 @@ document.addEventListener('click', async (ev) => {
 // ============================================================
 // Démarrage
 // ============================================================
-requireUnlock().then(router);
-watchBackground(router);
+// Après l'ouverture : on récupère la dernière version du compte
+// (modifications faites sur un autre appareil) et on rafraîchit si besoin.
+async function refreshFromCloud() {
+  const before = JSON.stringify(D());
+  try { await pull(); } catch (e) { console.error(e); return; }
+  const sheetOpen = document.getElementById('sheet-root').classList.contains('open');
+  if (JSON.stringify(D()) !== before && !sheetOpen && isUnlocked()) router();
+}
+
+requireUnlock().then(() => { router(); refreshFromCloud(); });
+watchBackground(() => { router(); refreshFromCloud(); });
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

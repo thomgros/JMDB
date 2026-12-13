@@ -189,6 +189,19 @@ export const store = {
     this.save();
   },
 
+  // remplace les films par ceux du compte (garde les réglages propres au téléphone)
+  replaceData(d) {
+    const base = fresh();
+    data = { ...base, ...d, settings: { ...base.settings, ...(d.settings || {}) } };
+    this.save();
+  },
+
+  // vide complètement ce téléphone (déconnexion)
+  wipe() {
+    data = fresh();
+    try { localStorage.removeItem(KEY); } catch {}
+  },
+
   reset() {
     const { tmdbKey, lock, bio, bioAsked, lockDelay } = data.settings;
     data = fresh();

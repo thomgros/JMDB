@@ -1,7 +1,7 @@
 // Service worker : l'app s'ouvre même sans réseau, et les affiches sont gardées en cache.
-const VERSION = 'jmdb-v6';
+const VERSION = 'jmdb-v7';
 const SHELL = [
-  './', 'index.html', 'css/style.css', 'js/app.js', 'js/store.js', 'js/tmdb.js', 'js/ui.js', 'js/lock.js',
+  './', 'index.html', 'css/style.css', 'js/app.js', 'js/store.js', 'js/tmdb.js', 'js/ui.js', 'js/lock.js', 'js/cloud.js', 'js/vendor/firebase.js',
   'fonts/anton.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon-v2.png',
 ];
 

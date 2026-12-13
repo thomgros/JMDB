@@ -19,17 +19,18 @@ C'est une application web (PWA) qu'on installe sur l'iPhone depuis Safari.
 - **Sauvegarde / restauration** dans un fichier (Fichiers, iCloud Drive…)
 - Fonctionne hors ligne pour tout ce qui est déjà enregistré
 
-Toutes les données restent **sur l'iPhone de Julia** (aucun compte, aucun serveur).
+Les films de Julia sont enregistrés **sur son compte** (Firebase) : ils ne se perdent pas si elle supprime l'appli, vide Safari ou change d'iPhone. L'appli marche aussi hors connexion et se synchronise au retour du réseau.
 
-## Mot de passe
+## Compte, mot de passe et Face ID
 
-- Au premier lancement, Julia choisit **son propre mot de passe**.
-- **Face ID** : après la première connexion, Julia peut entrer avec son visage (clé d'accès WebAuthn de l'iPhone, signature vérifiée localement).
+- Julia se connecte avec **son email et son mot de passe** (Firebase Authentication).
+- Chaque film, entrée du journal, liste et le profil (Top 4, clé TMDB) sont des documents Firestore dans `users/{uid}/…`.
+  Seuls les documents modifiés sont envoyés ; hors connexion, les changements partent au retour du réseau.
+- Règles de sécurité (`firestore.rules`) : un compte ne peut lire et écrire **que ses propres données**.
+- **Face ID** (clé d'accès WebAuthn de l'iPhone, signature vérifiée localement) pour rouvrir l'appli sans taper le mot de passe.
 - Délai avant de redemander l'identification réglable (1 min à 1 jour).
-- Le mot de passe n'est jamais stocké en clair : seule une empreinte (PBKDF2-SHA256) est gardée sur le téléphone.
-  Il n'est inclus ni dans les sauvegardes ni dans le code.
-- Il peut être changé dans **Moi → Réglages**.
-- Oublié ? Il n'y a pas de récupération possible : il faut tout effacer, puis restaurer une sauvegarde.
+- Mot de passe oublié : lien de réinitialisation envoyé par email.
+- Le SDK Firebase est intégré dans `js/vendor/firebase.js` (pas de CDN).
 
 ## Mise en ligne (GitHub Pages)
 
@@ -69,7 +70,10 @@ css/style.css         style aux couleurs de Julia
 js/app.js             écrans et navigation
 js/store.js           données (localStorage)
 js/tmdb.js            accès à TMDB
-js/lock.js            mot de passe / verrouillage
+js/lock.js            connexion, Face ID, verrouillage
+js/cloud.js           compte Firebase et synchronisation
+js/vendor/firebase.js SDK Firebase (auth + firestore)
+firestore.rules       règles de sécurité de la base
 js/ui.js              composants (étoiles, affiches, feuilles…)
 sw.js                 mode hors ligne
 manifest.webmanifest  installation sur l'écran d'accueil
