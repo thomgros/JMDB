@@ -1,8 +1,8 @@
 // Service worker : l'app s'ouvre même sans réseau, et les affiches sont gardées en cache.
-const VERSION = 'jmdb-v5';
+const VERSION = 'jmdb-v6';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/app.js', 'js/store.js', 'js/tmdb.js', 'js/ui.js', 'js/lock.js',
-  'fonts/anton.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png',
+  'fonts/anton.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon-v2.png',
 ];
 
 self.addEventListener('install', (e) => {
